@@ -313,7 +313,7 @@ export async function handleAdmin(request, env, ctx, h) {
     const rows = await db.query("savedDesigns", { orderBy: [["createdAt", "DESCENDING"]], limit: 300 }).catch(() => []);
     return json({
       ok: true,
-      designs: rows.map((d) => ({ id: d.id, subjectName: d.subjectName, subjectCode: d.subjectCode, collegeName: d.collegeName, coverTemplate: d.coverTemplate, illustration: d.illustration || "", status: d.status || "visible", createdAt: d.createdAt || "" })),
+      designs: rows.map((d) => ({ id: d.id, subjectName: d.subjectName, subjectCode: d.subjectCode, collegeName: d.collegeName, teacherName: d.teacher?.name || "", coverTemplate: d.coverTemplate, illustration: d.illustration || "", status: d.status || "visible", createdAt: d.createdAt || "" })),
     });
   }
   if (p.startsWith("/designs/")) {

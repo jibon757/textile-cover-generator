@@ -589,7 +589,7 @@ function Designs({ notify, confirm }) {
             {d.illustration ? <img className="adm-logo" src={d.illustration} alt="" /> : <span className="adm-logo none">📄</span>}
             <b>{d.subjectCode ? d.subjectCode + " · " : ""}{d.subjectName}</b>
           </div>
-          <small>{tname(d.coverTemplate)} · {d.collegeName}{d.status === "hidden" ? " · hidden" : d.status === "pending" ? " · ⏳ waiting for approval" : ""}</small>
+          <small>{tname(d.coverTemplate)}{d.teacherName ? " · " + d.teacherName : ""} · {d.collegeName}{d.status === "hidden" ? " · hidden" : d.status === "pending" ? " · ⏳ waiting for approval" : ""}</small>
           <div className="adm-btns">
             {d.status === "pending" && <button className="btn-main sm" onClick={() => act(d, "approve")}>✓ Approve</button>}
             <button className="btn-soft" onClick={() => act(d, d.status === "hidden" ? "visible" : "hidden")}>{d.status === "hidden" ? "Show" : "Hide"}</button>

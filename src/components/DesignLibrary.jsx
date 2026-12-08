@@ -1,5 +1,5 @@
-// Shared "subject designs": subject, code, template, college and picture settings.
-// They NEVER contain student or teacher details.
+// Shared "subject designs": subject, code, template, college, picture settings
+// and the "Submitted To" (teacher) details. They NEVER contain student details.
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api.js";
 
@@ -21,6 +21,12 @@ export function designFromCover(cover, coverTpl, indexTpl) {
     feather: cover.feather,
     featherShape: cover.featherShape,
     blend: cover.blend,
+    teacher: {
+      name: cover.teacher?.name || "",
+      designation: cover.teacher?.designation || "",
+      department: cover.teacher?.department || "",
+      college: cover.teacher?.college || "",
+    },
   };
 }
 
@@ -46,7 +52,7 @@ export default function DesignLibrary({ templateNames, onApply, version }) {
 
   const list = useMemo(() => {
     const s = q.trim().toLowerCase();
-    const all = (designs || []).filter((d) => !s || `${d.subjectName} ${d.subjectCode} ${d.collegeName}`.toLowerCase().includes(s));
+    const all = (designs || []).filter((d) => !s || `${d.subjectName} ${d.subjectCode} ${d.collegeName} ${d.teacher?.name || ""}`.toLowerCase().includes(s));
     return showAll ? all : all.slice(0, 6);
   }, [designs, q, showAll]);
 
@@ -55,8 +61,8 @@ export default function DesignLibrary({ templateNames, onApply, version }) {
       <h3>
         <span aria-hidden="true">📚</span> Ready subject designs
       </h3>
-      <p className="hint">Pick a design other students saved, then just fill in your own details.</p>
-      <input placeholder="Search subject or code, e.g. WPE-302" value={q} onChange={(e) => setQ(e.target.value)} />
+      <p className="hint">Pick a design other students saved. Subject and teacher (Submitted To) are filled in, so just add your own details.</p>
+      <input placeholder="Search subject, code or teacher, e.g. WPE-302" value={q} onChange={(e) => setQ(e.target.value)} />
       {designs === null && <p className="hint">Loading designs…</p>}
       {error && (
         <p className="hint error-text">
@@ -75,6 +81,7 @@ export default function DesignLibrary({ templateNames, onApply, version }) {
               <strong>{d.subjectCode ? d.subjectCode + " · " : ""}{d.subjectName}</strong>
               <span>
                 {templateNames[d.coverTemplate] || d.coverTemplate}
+                {d.teacher?.name ? " · " + d.teacher.name : ""}
                 {d.collegeName ? " · " + d.collegeName : ""}
               </span>
             </div>
@@ -89,7 +96,7 @@ export default function DesignLibrary({ templateNames, onApply, version }) {
           {showAll ? "Show less" : `Show all (${designs.length})`}
         </button>
       )}
-      <p className="hint">Designs are saved automatically when a cover is downloaded (one per subject and picture, without anyone's personal details).</p>
+      <p className="hint">Designs are saved automatically when a cover is downloaded (one per subject, picture and teacher; student details are never shared).</p>
     </section>
   );
 }

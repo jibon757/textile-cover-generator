@@ -155,7 +155,7 @@ async function addCollege(request, env) {
   return json({ ok: true, existed: !created, pending: status === "pending", college: { id, name, logoUrl, community: true } });
 }
 
-// ---------- saved designs (NO personal data) ----------
+// ---------- saved designs (subject + "Submitted To" teacher; NEVER student data) ----------
 export function sanitizeDesign(d, env) {
   const design = {
     subjectName: clean(d.subjectName, 150),
@@ -173,6 +173,12 @@ export function sanitizeDesign(d, env) {
     feather: Math.max(0, Math.min(100, Math.round(Number(d.feather) || 0))),
     featherShape: d.featherShape === "soft-rect" ? "soft-rect" : "oval",
     blend: d.blend !== false,
+    teacher: {
+      name: clean(d.teacher?.name, 120),
+      designation: clean(d.teacher?.designation, 120),
+      department: clean(d.teacher?.department, 150),
+      college: clean(d.teacher?.college, 200),
+    },
   };
   return design;
 }
@@ -193,9 +199,13 @@ async function saveDesign(request, env) {
   if (!design.subjectName) throw userError("Write the subject name first.");
   if (!design.coverTemplate) throw userError("Choose a cover template first.");
 
-  // One design per subject + picture. The same subject with a different picture is a new design.
+  // One design per subject + picture + teacher. A different picture or teacher is a new design.
+  // Without a teacher the old key is kept, so existing designs are not duplicated.
   const subjectId = collegeKey((design.subjectCode + " " + design.subjectName).trim()) || "unknown";
-  const id = (await sha256Hex("design-v2|" + subjectId + "|" + design.illustration)).slice(0, 40);
+  const teacherId = collegeKey([design.teacher.name, design.teacher.designation].join(" ").trim());
+  const id = teacherId
+    ? (await sha256Hex("design-v3|" + subjectId + "|" + design.illustration + "|" + teacherId)).slice(0, 40)
+    : (await sha256Hex("design-v2|" + subjectId + "|" + design.illustration)).slice(0, 40);
   const db = new Firestore(env);
   const existing = await db.get("savedDesigns/" + id);
   if (existing) return json({ ok: true, existed: true, pending: existing.status === "pending", id });

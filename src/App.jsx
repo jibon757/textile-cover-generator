@@ -137,7 +137,7 @@ export default function App() {
   }, [loadLibrary]);
 
   // After a successful cover download: approve the AI picture (if one is used) and
-  // save the design for everyone (no personal details). Never blocks the download.
+  // save the design for everyone (subject + teacher, never student details). Never blocks the download.
   async function afterCoverDownload(c) {
     let used = c;
     if (c.illustrationTrial && c.illustration?.startsWith("data:")) {
@@ -280,10 +280,12 @@ export default function App() {
       feather: typeof d.feather === "number" ? d.feather : cv.feather,
       featherShape: d.featherShape || cv.featherShape,
       blend: d.blend !== false,
+      // "Submitted To" comes with the design; the student only fills "Submitted By".
+      teacher: d.teacher && Object.values(d.teacher).some((v) => v) ? { ...emptyCover().teacher, ...d.teacher } : cv.teacher,
     }));
     if (COVER_TEMPLATES.some((t) => t.id === d.coverTemplate)) setCoverTpl(d.coverTemplate);
     if (INDEX_TEMPLATES.some((t) => t.id === d.indexTemplate)) setIndexTpl(d.indexTemplate);
-    notify("success", "Design applied. Now add your own details.");
+    notify("success", d.teacher?.name ? "Design applied with the teacher's details. Now add your own details (Submitted By)." : "Design applied. Now add your own details.");
   }
 
   // Auto-save the draft on this device only.
