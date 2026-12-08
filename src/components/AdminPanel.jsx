@@ -1,7 +1,7 @@
 // Admin panel (owner only). Opened with the "Admin panel" link or the address …/#admin.
 // The server checks EVERY admin request (Google sign-in + email in ADMIN_EMAILS),
 // so hiding this page is only for comfort, not for security.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, uploadLogo } from "../api.js";
 import { readImageFile } from "../imageTools.js";
 import { COVER_TEMPLATES } from "../templates/covers.jsx";
@@ -568,49 +568,36 @@ function Colleges({ notify, confirm }) {
 // ---------------- Designs ----------------
 function Designs({ notify, confirm }) {
   const { data, error, reload } = useLoad("/api/admin/designs");
+  // preview = { ids: list order when opened, start: index clicked }
   const [preview, setPreview] = useState(null);
   async function act(d, action) {
-    if (action === "delete" && !(await confirm(`Delete the saved design "${d.subjectName}"?`))) return;
+    if (action === "delete" && !(await confirm(`Delete the saved design "${d.subjectName}"?`))) return false;
     try {
       const base = `/api/admin/designs/${encodeURIComponent(d.id)}`;
       if (action === "delete") await api(base, { method: "DELETE" });
       else await api(base, { method: "PATCH", body: { status: action === "approve" ? "visible" : action } });
       notify("success", action === "approve" ? "Approved. Students can use this design now." : "Done.");
       reload();
+      return true;
     } catch (e) {
       notify("error", e.message);
+      return false;
     }
   }
   if (!data) return <Loading error={error} retry={reload} />;
   if (!data.designs.length) return <p className="adm-empty">No saved designs yet.</p>;
   const tname = (id) => COVER_TEMPLATES.find((t) => t.id === id)?.name || id;
   const sorted = [...data.designs].sort((a, b) => (a.status === "pending" ? 0 : 1) - (b.status === "pending" ? 0 : 1));
-  const PreviewT = preview ? (COVER_TEMPLATES.find((t) => t.id === preview.coverTemplate) || COVER_TEMPLATES[0]).Component : null;
   return (
     <>
     {preview && (
-      <div className="modal-back" onClick={() => setPreview(null)}>
-        <div className="modal adm-preview" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
-          <p>
-            {preview.subjectCode ? preview.subjectCode + " · " : ""}{preview.subjectName}
-            <small>
-              {tname(preview.coverTemplate)}
-              {preview.teacher?.name ? " · " + preview.teacher.name : ""}
-              {preview.submissionDate ? " · " + formatDate(preview.submissionDate) : ""}
-              {" · Submitted By is left empty (each student fills it)"}
-            </small>
-          </p>
-          <ScaledPage maxWidth={460}>
-            <PreviewT d={coverFromDesign(preview)} />
-          </ScaledPage>
-          <div className="modal-actions">
-            <button className="btn-outline" onClick={() => setPreview(null)}>Close</button>
-            {preview.status === "pending" && (
-              <button className="btn-main sm" onClick={() => (setPreview(null), act(preview, "approve"))}>✓ Approve</button>
-            )}
-          </div>
-        </div>
-      </div>
+      <AdminDesignCarousel
+        designs={preview.ids.map((id) => data.designs.find((x) => x.id === id)).filter(Boolean)}
+        start={preview.start}
+        tname={tname}
+        act={act}
+        onClose={() => setPreview(null)}
+      />
     )}
     <SubjectTeachers notify={notify} confirm={confirm} />
     <h3 className="adm-h">Subject designs ({sorted.length})</h3>
@@ -623,7 +610,7 @@ function Designs({ notify, confirm }) {
           </div>
           <small>{tname(d.coverTemplate)}{d.teacherName ? " · " + d.teacherName : ""} · {d.collegeName}{d.status === "hidden" ? " · hidden" : d.status === "pending" ? " · ⏳ waiting for approval" : ""}</small>
           <div className="adm-btns">
-            <button className="btn-soft" onClick={() => setPreview(d)}>👁 Preview</button>
+            <button className="btn-soft" onClick={() => setPreview({ ids: sorted.map((x) => x.id), start: sorted.indexOf(d) })}>👁 Preview</button>
             {d.status === "pending" && <button className="btn-main sm" onClick={() => act(d, "approve")}>✓ Approve</button>}
             <button className="btn-soft" onClick={() => act(d, d.status === "hidden" ? "visible" : "hidden")}>{d.status === "hidden" ? "Show" : "Hide"}</button>
             <button className="btn-link danger" onClick={() => act(d, "delete")}>Delete</button>
@@ -632,6 +619,94 @@ function Designs({ notify, confirm }) {
       ))}
     </ul>
     </>
+  );
+}
+
+// Admin: swipe through every saved design (phone swipe, arrows or ← → keys on computer),
+// and Approve / Hide / Delete each one right from its full cover preview.
+function AdminDesignCarousel({ designs, start, tname, act, onClose }) {
+  const track = useRef(null);
+  const [at, setAt] = useState(start || 0);
+  const n = designs.length;
+  const go = (i) => {
+    const el = track.current;
+    if (!el || !n) return;
+    const k = Math.max(0, Math.min(n - 1, i));
+    el.scrollTo({ left: k * el.clientWidth, behavior: "smooth" });
+  };
+  const onScroll = () => {
+    const el = track.current;
+    if (el && el.clientWidth) setAt(Math.round(el.scrollLeft / el.clientWidth));
+  };
+  // Open on the design that was clicked.
+  useEffect(() => {
+    const el = track.current;
+    if (el) el.scrollLeft = (start || 0) * el.clientWidth;
+  }, []);
+  // After a delete the list gets shorter: stay inside it.
+  useEffect(() => {
+    if (n === 0) onClose();
+    else if (at > n - 1) go(n - 1);
+  }, [n]);
+  useEffect(() => {
+    const key = (e) => {
+      if (e.target.closest?.("input,textarea,select")) return;
+      if (e.key === "Escape") onClose();
+      if (e.key === "ArrowRight") go(at + 1);
+      if (e.key === "ArrowLeft") go(at - 1);
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  if (!n) return null;
+  const cur = designs[Math.min(at, n - 1)];
+  return (
+    <div className="modal-back" onClick={onClose}>
+      <div className="modal design-carousel" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+        <div className="dc-head">
+          <strong>Saved designs</strong>
+          <button type="button" className="btn-link" onClick={onClose} aria-label="Close">✕</button>
+        </div>
+        <div className="dc-track" ref={track} onScroll={onScroll}>
+          {designs.map((d) => {
+            const T = (COVER_TEMPLATES.find((t) => t.id === d.coverTemplate) || COVER_TEMPLATES[0]).Component;
+            return (
+              <div className="dc-slide" key={d.id}>
+                <p className="dc-title">
+                  {d.subjectCode ? d.subjectCode + " · " : ""}{d.subjectName}
+                  <small>
+                    {tname(d.coverTemplate)}
+                    {d.teacher?.name ? " · " + d.teacher.name : ""}
+                    {d.submissionDate ? " · " + formatDate(d.submissionDate) : ""}
+                    {d.status === "pending" ? " · ⏳ waiting for approval" : d.status === "hidden" ? " · hidden" : " · ✓ approved"}
+                  </small>
+                </p>
+                <ScaledPage maxWidth={340}>
+                  <T d={coverFromDesign(d)} />
+                </ScaledPage>
+              </div>
+            );
+          })}
+        </div>
+        <div className="modal-actions dc-adm-actions">
+          {cur.status === "pending" && (
+            <button className="btn-main sm" onClick={() => act(cur, "approve")}>✓ Approve</button>
+          )}
+          <button className="btn-soft" onClick={() => act(cur, cur.status === "hidden" ? "visible" : "hidden")}>
+            {cur.status === "hidden" ? "Show" : "Hide"}
+          </button>
+          <button className="btn-link danger" onClick={() => act(cur, "delete")}>Delete</button>
+        </div>
+        {n > 1 && (
+          <div className="dc-nav">
+            <button type="button" className="btn-soft" disabled={at === 0} onClick={() => go(at - 1)} aria-label="Previous design">‹</button>
+            <span>{Math.min(at, n - 1) + 1} / {n}</span>
+            <button type="button" className="btn-soft" disabled={at >= n - 1} onClick={() => go(at + 1)} aria-label="Next design">›</button>
+          </div>
+        )}
+        {n > 1 && <p className="hint dc-swipe">Swipe left or right to see more designs.</p>}
+      </div>
+    </div>
   );
 }
 

@@ -418,3 +418,9 @@ input[type="range"] { padding: 0; accent-color: var(--green); }
   .modal.design-carousel { max-height: 96vh; }
   .dc-slide .scaled-wrap { max-width: 78vw; }
 }
+
+/* Admin design carousel */
+.dc-title { margin: 0; text-align: center; font-weight: 600; color: var(--green); }
+.dc-title small { display: block; font-weight: 400; color: var(--muted); margin-top: 2px; font-size: 12px; }
+.dc-adm-actions { justify-content: center; gap: 10px; padding: 10px 16px 0; margin: 0; }
+.modal-back.modal-top { z-index: 80; }

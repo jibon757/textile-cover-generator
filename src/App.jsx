@@ -348,7 +348,7 @@ export default function App() {
         </div>
       )}
       {dialog && (
-        <div className="modal-back" onClick={() => (dialog.resolve(false), setDialog(null))}>
+        <div className="modal-back modal-top" onClick={() => (dialog.resolve(false), setDialog(null))}>
           <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
             <p>{dialog.text}</p>
             <div className="modal-actions">
