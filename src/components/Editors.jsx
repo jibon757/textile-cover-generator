@@ -55,7 +55,7 @@ function ImagePicker({ label, onPick, notify, maxSide }) {
   );
 }
 
-export function CoverEditor({ d, set, notify, onPickCollege, imageProps, children }) {
+export function CoverEditor({ d, set, notify, onPickCollege, imageProps, children, teachers = [] }) {
   const up = (patch) => set({ ...d, ...patch });
   const upS = (patch) => set({ ...d, student: { ...d.student, ...patch } });
   const upT = (patch) => set({ ...d, teacher: { ...d.teacher, ...patch } });
@@ -153,6 +153,29 @@ export function CoverEditor({ d, set, notify, onPickCollege, imageProps, childre
 
       <Section title="Submitted To (teacher)" icon="👩‍🏫">
         <p className="hint">Only the lines you fill are printed, without labels. All are optional.</p>
+        {teachers.length > 0 && (
+          <Field label={`Choose your teacher (${teachers.length} saved for this subject)`} optional>
+            <select
+              value={teachers.find((t) => t.name === d.teacher.name && t.designation === d.teacher.designation)?.id || ""}
+              onChange={(e) => {
+                const t = teachers.find((x) => x.id === e.target.value);
+                if (!t) return set({ ...d, teacher: { name: "", designation: "", department: "", college: "" } });
+                set({
+                  ...d,
+                  teacher: { name: t.name, designation: t.designation, department: t.department, college: t.college },
+                  submissionDate: t.submissionDate || d.submissionDate,
+                });
+              }}
+            >
+              <option value="">— Another teacher (type below) —</option>
+              {teachers.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}{t.designation ? " · " + t.designation : ""}
+                </option>
+              ))}
+            </select>
+          </Field>
+        )}
         <Field label="Teacher name" optional>
           <input value={d.teacher.name} onChange={txt(upT, "name")} placeholder="e.g. Eng. Md. ..." />
         </Field>

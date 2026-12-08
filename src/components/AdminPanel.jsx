@@ -6,6 +6,9 @@ import { api, uploadLogo } from "../api.js";
 import { readImageFile } from "../imageTools.js";
 import { COVER_TEMPLATES } from "../templates/covers.jsx";
 import { INDEX_TEMPLATES } from "../templates/indexes.jsx";
+import ScaledPage from "./ScaledPage.jsx";
+import { coverFromDesign } from "./DesignLibrary.jsx";
+import { formatDate } from "../data.js";
 
 const TABS = [
   ["overview", "📊 Overview"],
@@ -565,6 +568,7 @@ function Colleges({ notify, confirm }) {
 // ---------------- Designs ----------------
 function Designs({ notify, confirm }) {
   const { data, error, reload } = useLoad("/api/admin/designs");
+  const [preview, setPreview] = useState(null);
   async function act(d, action) {
     if (action === "delete" && !(await confirm(`Delete the saved design "${d.subjectName}"?`))) return;
     try {
@@ -581,7 +585,35 @@ function Designs({ notify, confirm }) {
   if (!data.designs.length) return <p className="adm-empty">No saved designs yet.</p>;
   const tname = (id) => COVER_TEMPLATES.find((t) => t.id === id)?.name || id;
   const sorted = [...data.designs].sort((a, b) => (a.status === "pending" ? 0 : 1) - (b.status === "pending" ? 0 : 1));
+  const PreviewT = preview ? (COVER_TEMPLATES.find((t) => t.id === preview.coverTemplate) || COVER_TEMPLATES[0]).Component : null;
   return (
+    <>
+    {preview && (
+      <div className="modal-back" onClick={() => setPreview(null)}>
+        <div className="modal adm-preview" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true">
+          <p>
+            {preview.subjectCode ? preview.subjectCode + " · " : ""}{preview.subjectName}
+            <small>
+              {tname(preview.coverTemplate)}
+              {preview.teacher?.name ? " · " + preview.teacher.name : ""}
+              {preview.submissionDate ? " · " + formatDate(preview.submissionDate) : ""}
+              {" · Submitted By is left empty (each student fills it)"}
+            </small>
+          </p>
+          <ScaledPage maxWidth={460}>
+            <PreviewT d={coverFromDesign(preview)} />
+          </ScaledPage>
+          <div className="modal-actions">
+            <button className="btn-outline" onClick={() => setPreview(null)}>Close</button>
+            {preview.status === "pending" && (
+              <button className="btn-main sm" onClick={() => (setPreview(null), act(preview, "approve"))}>✓ Approve</button>
+            )}
+          </div>
+        </div>
+      </div>
+    )}
+    <SubjectTeachers notify={notify} confirm={confirm} />
+    <h3 className="adm-h">Subject designs ({sorted.length})</h3>
     <ul className="adm-cards">
       {sorted.map((d) => (
         <li key={d.id} className={d.status === "hidden" ? "off" : d.status === "pending" ? "wait" : ""}>
@@ -591,6 +623,7 @@ function Designs({ notify, confirm }) {
           </div>
           <small>{tname(d.coverTemplate)}{d.teacherName ? " · " + d.teacherName : ""} · {d.collegeName}{d.status === "hidden" ? " · hidden" : d.status === "pending" ? " · ⏳ waiting for approval" : ""}</small>
           <div className="adm-btns">
+            <button className="btn-soft" onClick={() => setPreview(d)}>👁 Preview</button>
             {d.status === "pending" && <button className="btn-main sm" onClick={() => act(d, "approve")}>✓ Approve</button>}
             <button className="btn-soft" onClick={() => act(d, d.status === "hidden" ? "visible" : "hidden")}>{d.status === "hidden" ? "Show" : "Hide"}</button>
             <button className="btn-link danger" onClick={() => act(d, "delete")}>Delete</button>
@@ -598,6 +631,54 @@ function Designs({ notify, confirm }) {
         </li>
       ))}
     </ul>
+    </>
+  );
+}
+
+// Teachers saved per subject (students pick them from a dropdown under "Submitted To").
+function SubjectTeachers({ notify, confirm }) {
+  const { data, error, reload } = useLoad("/api/admin/teachers");
+  async function act(t, action) {
+    if (action === "delete" && !(await confirm(`Delete teacher "${t.name}" from ${t.subjectName}?`))) return;
+    try {
+      const base = `/api/admin/teachers/${encodeURIComponent(t.id)}`;
+      if (action === "delete") await api(base, { method: "DELETE" });
+      else await api(base, { method: "PATCH", body: { status: action === "approve" ? "visible" : action } });
+      notify("success", action === "approve" ? "Approved. Students can pick this teacher now." : "Done.");
+      reload();
+    } catch (e) {
+      notify("error", e.message);
+    }
+  }
+  if (!data) return <Loading error={error} retry={reload} />;
+  const list = [...data.teachers].sort((a, b) => (a.status === "pending" ? 0 : 1) - (b.status === "pending" ? 0 : 1));
+  return (
+    <>
+      <h3 className="adm-h">Teachers per subject ({list.length})</h3>
+      {list.length === 0 ? (
+        <p className="hint">No teachers saved yet.</p>
+      ) : (
+        <ul className="adm-cards">
+          {list.map((t) => (
+            <li key={t.id} className={t.status === "hidden" ? "off" : t.status === "pending" ? "wait" : ""}>
+              <div className="adm-card-top">
+                <b>{t.name}{t.designation ? " · " + t.designation : ""}</b>
+              </div>
+              <small>
+                {t.subjectCode ? t.subjectCode + " · " : ""}{t.subjectName}
+                {t.submissionDate ? " · " + formatDate(t.submissionDate) : ""}
+                {t.status === "hidden" ? " · hidden" : t.status === "pending" ? " · ⏳ waiting for approval" : ""}
+              </small>
+              <div className="adm-btns">
+                {t.status === "pending" && <button className="btn-main sm" onClick={() => act(t, "approve")}>✓ Approve</button>}
+                <button className="btn-soft" onClick={() => act(t, t.status === "hidden" ? "visible" : "hidden")}>{t.status === "hidden" ? "Show" : "Hide"}</button>
+                <button className="btn-link danger" onClick={() => act(t, "delete")}>Delete</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 

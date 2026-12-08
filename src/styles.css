@@ -392,3 +392,8 @@ input[type="range"] { padding: 0; accent-color: var(--green); }
 .swipe-card span { font-size: 13px; font-weight: 600; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .swipe-card.on { border-color: var(--green-2); }
 .swipe-card.on span { color: var(--green); }
+
+/* Admin: design preview before approving */
+.modal.adm-preview { max-width: 500px; max-height: 92vh; overflow: auto; }
+.modal.adm-preview p small { display: block; font-weight: 400; color: var(--muted); margin-top: 4px; }
+.modal.adm-preview .scaled-wrap { margin: 0 auto 14px; box-shadow: 0 2px 12px rgba(0,0,0,.12); }

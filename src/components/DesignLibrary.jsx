@@ -2,6 +2,7 @@
 // and the "Submitted To" (teacher) details. They NEVER contain student details.
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api.js";
+import { emptyCover, toNumber } from "../data.js";
 
 export function designFromCover(cover, coverTpl, indexTpl) {
   const shareable = (url) => (url && !url.startsWith("data:") ? url : "");
@@ -21,12 +22,38 @@ export function designFromCover(cover, coverTpl, indexTpl) {
     feather: cover.feather,
     featherShape: cover.featherShape,
     blend: cover.blend,
+    submissionDate: cover.submissionDate || "",
     teacher: {
       name: cover.teacher?.name || "",
       designation: cover.teacher?.designation || "",
       department: cover.teacher?.department || "",
       college: cover.teacher?.college || "",
     },
+  };
+}
+
+// A saved design laid over a cover (the student's own cover, or an empty one for the admin preview).
+export function coverFromDesign(d, cv = emptyCover()) {
+  const hasTeacher = d.teacher && Object.values(d.teacher).some((v) => v);
+  return {
+    ...cv,
+    subjectName: d.subjectName || "",
+    subjectCode: d.subjectCode || "",
+    reportType: d.reportType || cv.reportType,
+    department: d.department || cv.department,
+    level: toNumber(d.level) || cv.level,
+    term: toNumber(d.term) || cv.term,
+    collegeId: d.collegeId || cv.collegeId,
+    collegeName: d.collegeName || cv.collegeName,
+    logo: d.logoUrl || cv.logo,
+    illustration: d.illustration || cv.illustration,
+    illustrationTrial: d.illustration ? null : cv.illustrationTrial,
+    feather: typeof d.feather === "number" ? d.feather : cv.feather,
+    featherShape: d.featherShape || cv.featherShape,
+    blend: d.blend !== false,
+    // "Submitted To" and the submission date come with the design; the student only fills "Submitted By".
+    teacher: hasTeacher ? { ...emptyCover().teacher, ...d.teacher } : cv.teacher,
+    submissionDate: d.submissionDate || cv.submissionDate,
   };
 }
 
@@ -96,7 +123,7 @@ export default function DesignLibrary({ templateNames, onApply, version }) {
           {showAll ? "Show less" : `Show all (${designs.length})`}
         </button>
       )}
-      <p className="hint">Designs are saved automatically when a cover is downloaded (one per subject, picture and teacher; student details are never shared).</p>
+      <p className="hint">Designs are saved automatically when a cover is downloaded (one per subject and picture, with the teacher and date; student details are never shared).</p>
     </section>
   );
 }

@@ -79,3 +79,15 @@ export function completedRows(rows) {
 
 export const MAX_INDEX_ROWS = 10;
 export const MAX_IMAGE_MB = 2;
+
+// Same key the server uses for a subject (code + name), so teachers can be matched to the subject.
+export function subjectKey(cover) {
+  return `${cover.subjectCode || ""} ${cover.subjectName || ""}`
+    .trim()
+    .toLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9\u0980-\u09ff]+/g, " ")
+    .trim()
+    .replace(/\s+/g, "-")
+    .slice(0, 120);
+}

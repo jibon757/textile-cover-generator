@@ -1,13 +1,13 @@
 // Cover + Index generator with live A4 preview, shared colleges/designs and optional Google cloud save.
 import { useEffect, useRef, useState, useCallback, lazy, Suspense } from "react";
-import { emptyCover, emptyIndex, toNumber } from "./data.js";
+import { emptyCover, emptyIndex, toNumber, subjectKey } from "./data.js";
 import { COVER_TEMPLATES } from "./templates/covers.jsx";
 import { INDEX_TEMPLATES } from "./templates/indexes.jsx";
 import { CoverEditor, IndexEditor } from "./components/Editors.jsx";
 import ScaledPage from "./components/ScaledPage.jsx";
 import { auth, signInAnonymously, onAuthStateChanged, signOut, signInWithGoogle, googleErrorMessage } from "./firebase.js";
 import { api } from "./api.js";
-import DesignLibrary, { designFromCover } from "./components/DesignLibrary.jsx";
+import DesignLibrary, { designFromCover, coverFromDesign } from "./components/DesignLibrary.jsx";
 import { downloadPdf, pdfFileName } from "./pdf.js";
 import { siteSettings, loadSiteSettings } from "./siteSettings.js";
 
@@ -59,6 +59,7 @@ export default function App() {
   const [library, setLibrary] = useState(null); // { approved, common } pictures
   const [trials, setTrials] = useState([]); // AI trial pictures (only in this browser tab, never saved)
   const [designsVersion, setDesignsVersion] = useState(0);
+  const [allTeachers, setAllTeachers] = useState([]); // saved "Submitted To" teachers, per subject
   const isGoogle = !!user && !user.isAnonymous;
   const [settings, setSettings] = useState({ ...siteSettings });
   const [route, setRoute] = useState(() => window.location.hash);
@@ -115,6 +116,16 @@ export default function App() {
     fix(COVER_TEMPLATES, settings.hiddenCover, coverTpl, setCoverTpl);
     fix(INDEX_TEMPLATES, settings.hiddenIndex, indexTpl, setIndexTpl);
   }, [settings, coverTpl, indexTpl]);
+
+  // Teachers saved for each subject (a dropdown under "Submitted To").
+  const loadTeachers = useCallback(() => {
+    api("/api/teachers", { auth: false })
+      .then((r) => setAllTeachers(r.teachers || []))
+      .catch(() => {});
+  }, []);
+  useEffect(() => {
+    loadTeachers();
+  }, [loadTeachers, designsVersion]);
 
   // Template ranking: most downloaded first.
   useEffect(() => {
@@ -173,7 +184,7 @@ export default function App() {
     }
     try {
       const r = await api("/api/designs", { method: "POST", body: { design: designFromCover(used, coverTpl, indexTpl) } });
-      if (!r.existed) setDesignsVersion((v) => v + 1);
+      setDesignsVersion((v) => v + 1);
     } catch {
       /* saving the shared design is a bonus; the download already worked */
     }
@@ -264,28 +275,10 @@ export default function App() {
   }
 
   function applyDesign(d) {
-    setCover((cv) => ({
-      ...cv,
-      subjectName: d.subjectName || "",
-      subjectCode: d.subjectCode || "",
-      reportType: d.reportType || cv.reportType,
-      department: d.department || cv.department,
-      level: toNumber(d.level) || cv.level,
-      term: toNumber(d.term) || cv.term,
-      collegeId: d.collegeId || cv.collegeId,
-      collegeName: d.collegeName || cv.collegeName,
-      logo: d.logoUrl || cv.logo,
-      illustration: d.illustration || cv.illustration,
-      illustrationTrial: d.illustration ? null : cv.illustrationTrial,
-      feather: typeof d.feather === "number" ? d.feather : cv.feather,
-      featherShape: d.featherShape || cv.featherShape,
-      blend: d.blend !== false,
-      // "Submitted To" comes with the design; the student only fills "Submitted By".
-      teacher: d.teacher && Object.values(d.teacher).some((v) => v) ? { ...emptyCover().teacher, ...d.teacher } : cv.teacher,
-    }));
+    setCover((cv) => coverFromDesign(d, cv));
     if (COVER_TEMPLATES.some((t) => t.id === d.coverTemplate)) setCoverTpl(d.coverTemplate);
     if (INDEX_TEMPLATES.some((t) => t.id === d.indexTemplate)) setIndexTpl(d.indexTemplate);
-    notify("success", d.teacher?.name ? "Design applied with the teacher's details. Now add your own details (Submitted By)." : "Design applied. Now add your own details.");
+    notify("success", d.teacher?.name ? "Design applied with the teacher's details and date. Now add your own details (Submitted By)." : "Design applied. Now add your own details.");
   }
 
   // Auto-save the draft on this device only.
@@ -444,6 +437,7 @@ export default function App() {
               notify={notify}
               onPickCollege={pickCollege}
               imageProps={{ confirm, library, reloadLibrary: loadLibrary, trials, setTrials, settings }}
+              teachers={cover.subjectName.trim() ? allTeachers.filter((t) => t.subjectKey === subjectKey(cover)) : []}
             >
               <DesignLibrary templateNames={Object.fromEntries(COVER_TEMPLATES.map((t) => [t.id, t.name]))} onApply={applyDesign} version={designsVersion} />
             </CoverEditor>

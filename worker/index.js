@@ -173,6 +173,7 @@ export function sanitizeDesign(d, env) {
     feather: Math.max(0, Math.min(100, Math.round(Number(d.feather) || 0))),
     featherShape: d.featherShape === "soft-rect" ? "soft-rect" : "oval",
     blend: d.blend !== false,
+    submissionDate: /^\d{4}-\d{2}-\d{2}$/.test(d.submissionDate || "") ? d.submissionDate : "",
     teacher: {
       name: clean(d.teacher?.name, 120),
       designation: clean(d.teacher?.designation, 120),
@@ -192,6 +193,39 @@ async function listDesigns(env, ctx) {
   return json({ ok: true, designs: items });
 }
 
+// ---------- teachers per subject ("Submitted To" list) ----------
+async function saveSubjectTeacher(db, env, user, subjectId, design) {
+  const t = design.teacher;
+  const teacherId = collegeKey([t.name, t.designation].join(" ").trim());
+  if (!t.name || !teacherId) return;
+  const id = (await sha256Hex("teacher-v1|" + subjectId + "|" + teacherId)).slice(0, 40);
+  if (await db.get("subjectTeachers/" + id)) return;
+  const settings = await readSettings(db);
+  const status = settings.autoDesigns === false ? "pending" : "visible";
+  const created = await db.createIfMissing("subjectTeachers", id, {
+    subjectKey: subjectId,
+    subjectName: design.subjectName,
+    subjectCode: design.subjectCode,
+    ...t,
+    submissionDate: design.submissionDate,
+    status,
+    createdBy: user.uid,
+    createdAt: new Date(),
+  });
+  if (created) await bust("teachers-v1");
+}
+
+async function listTeachers(env, ctx) {
+  const db = new Firestore(env);
+  const items = await cached("teachers-v1", 60, ctx, async () => {
+    const rows = await db.query("subjectTeachers", { orderBy: [["createdAt", "DESCENDING"]], limit: 1000 });
+    return rows
+      .filter((r) => (r.status || "visible") === "visible")
+      .map((r) => ({ id: r.id, subjectKey: r.subjectKey, name: r.name, designation: r.designation || "", department: r.department || "", college: r.college || "", submissionDate: r.submissionDate || "" }));
+  });
+  return json({ ok: true, teachers: items });
+}
+
 async function saveDesign(request, env) {
   const user = await requireUser(request, env);
   const body = await request.json().catch(() => ({}));
@@ -199,16 +233,25 @@ async function saveDesign(request, env) {
   if (!design.subjectName) throw userError("Write the subject name first.");
   if (!design.coverTemplate) throw userError("Choose a cover template first.");
 
-  // One design per subject + picture + teacher. A different picture or teacher is a new design.
-  // Without a teacher the old key is kept, so existing designs are not duplicated.
+  // One design per subject + picture. Only a different subject or a different picture makes a new design;
+  // a different teacher or submission date does NOT.
   const subjectId = collegeKey((design.subjectCode + " " + design.subjectName).trim()) || "unknown";
-  const teacherId = collegeKey([design.teacher.name, design.teacher.designation].join(" ").trim());
-  const id = teacherId
-    ? (await sha256Hex("design-v3|" + subjectId + "|" + design.illustration + "|" + teacherId)).slice(0, 40)
-    : (await sha256Hex("design-v2|" + subjectId + "|" + design.illustration)).slice(0, 40);
+  const id = (await sha256Hex("design-v2|" + subjectId + "|" + design.illustration)).slice(0, 40);
   const db = new Firestore(env);
+  // Every teacher used with this subject is kept, so students can pick their own teacher from a list.
+  await saveSubjectTeacher(db, env, user, subjectId, design).catch(() => {});
   const existing = await db.get("savedDesigns/" + id);
-  if (existing) return json({ ok: true, existed: true, pending: existing.status === "pending", id });
+  if (existing) {
+    // An older design saved without teacher/date gets them once (never overwrites what is already there).
+    const patch = {};
+    if (!existing.teacher?.name && design.teacher.name) patch.teacher = design.teacher;
+    if (!existing.submissionDate && design.submissionDate) patch.submissionDate = design.submissionDate;
+    if (Object.keys(patch).length) {
+      await db.set("savedDesigns/" + id, patch, true);
+      await bust("designs-v1");
+    }
+    return json({ ok: true, existed: true, pending: existing.status === "pending", id });
+  }
 
   await rateLimit(db, user.uid, "design", 30);
   const settings = await readSettings(db);
@@ -562,6 +605,7 @@ export default {
       if (p === "/api/colleges" && m === "POST") return await addCollege(request, env);
       if (p === "/api/designs" && m === "GET") return await listDesigns(env, ctx);
       if (p === "/api/designs" && m === "POST") return await saveDesign(request, env);
+      if (p === "/api/teachers" && m === "GET") return await listTeachers(env, ctx);
       if (p === "/api/stats" && m === "GET") return await getStats(env, ctx);
       if (p === "/api/my/doc") return await myDoc(request, env);
       if (p === "/api/images" && m === "GET") return await listImages(env, ctx);

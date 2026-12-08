@@ -308,12 +308,26 @@ export async function handleAdmin(request, env, ctx, h) {
     return json({ ok: true, id });
   }
 
+  // ---------- teachers per subject ----------
+  if (p === "/teachers" && m === "GET") {
+    const rows = await db.query("subjectTeachers", { orderBy: [["createdAt", "DESCENDING"]], limit: 1000 }).catch(() => []);
+    return json({ ok: true, teachers: rows.map(({ createdBy, ...t }) => ({ ...t, status: t.status || "visible" })) });
+  }
+  if (p.startsWith("/teachers/")) {
+    const id = idFrom("/teachers/");
+    if (m === "PATCH") await db.set("subjectTeachers/" + id, { status: body.status === "hidden" ? "hidden" : "visible", reviewedAt: new Date() }, true);
+    else if (m === "DELETE") await db.remove("subjectTeachers/" + id);
+    else return json({ ok: false, error: "Method not allowed." }, 405);
+    await bust("teachers-v1");
+    return json({ ok: true });
+  }
+
   // ---------- saved designs ----------
   if (p === "/designs" && m === "GET") {
     const rows = await db.query("savedDesigns", { orderBy: [["createdAt", "DESCENDING"]], limit: 300 }).catch(() => []);
     return json({
       ok: true,
-      designs: rows.map((d) => ({ id: d.id, subjectName: d.subjectName, subjectCode: d.subjectCode, collegeName: d.collegeName, teacherName: d.teacher?.name || "", coverTemplate: d.coverTemplate, illustration: d.illustration || "", status: d.status || "visible", createdAt: d.createdAt || "" })),
+      designs: rows.map(({ createdBy, subjectKey, ...d }) => ({ ...d, teacherName: d.teacher?.name || "", illustration: d.illustration || "", status: d.status || "visible", createdAt: d.createdAt || "" })),
     });
   }
   if (p.startsWith("/designs/")) {
