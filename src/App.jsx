@@ -439,7 +439,7 @@ export default function App() {
               imageProps={{ confirm, library, reloadLibrary: loadLibrary, trials, setTrials, settings }}
               teachers={cover.subjectName.trim() ? allTeachers.filter((t) => t.subjectKey === subjectKey(cover)) : []}
             >
-              <DesignLibrary templateNames={Object.fromEntries(COVER_TEMPLATES.map((t) => [t.id, t.name]))} onApply={applyDesign} version={designsVersion} />
+              <DesignLibrary templateNames={Object.fromEntries(COVER_TEMPLATES.map((t) => [t.id, t.name]))} onApply={applyDesign} version={designsVersion} cover={cover} />
             </CoverEditor>
           ) : (
             <IndexEditor index={index} set={setIndex} notify={notify} confirm={confirm} />

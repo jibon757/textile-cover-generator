@@ -161,7 +161,6 @@ export function sanitizeDesign(d, env) {
     subjectName: clean(d.subjectName, 150),
     subjectCode: clean(d.subjectCode, 40),
     reportType: clean(d.reportType, 80),
-    department: clean(d.department, 120),
     level: clean(d.level, 4),
     term: clean(d.term, 4),
     collegeId: clean(d.collegeId, 120),
@@ -199,7 +198,15 @@ async function saveSubjectTeacher(db, env, user, subjectId, design) {
   const teacherId = collegeKey([t.name, t.designation].join(" ").trim());
   if (!t.name || !teacherId) return;
   const id = (await sha256Hex("teacher-v1|" + subjectId + "|" + teacherId)).slice(0, 40);
-  if (await db.get("subjectTeachers/" + id)) return;
+  const old = await db.get("subjectTeachers/" + id);
+  if (old) {
+    // Keep the newest submission date for this teacher + subject.
+    if (design.submissionDate && (!old.submissionDate || design.submissionDate > old.submissionDate)) {
+      await db.set("subjectTeachers/" + id, { submissionDate: design.submissionDate }, true);
+      await bust("teachers-v1");
+    }
+    return;
+  }
   const settings = await readSettings(db);
   const status = settings.autoDesigns === false ? "pending" : "visible";
   const created = await db.createIfMissing("subjectTeachers", id, {
@@ -245,7 +252,8 @@ async function saveDesign(request, env) {
     // An older design saved without teacher/date gets them once (never overwrites what is already there).
     const patch = {};
     if (!existing.teacher?.name && design.teacher.name) patch.teacher = design.teacher;
-    if (!existing.submissionDate && design.submissionDate) patch.submissionDate = design.submissionDate;
+    // A newer submission date replaces an older one (old/past dates fall away).
+    if (design.submissionDate && (!existing.submissionDate || design.submissionDate > existing.submissionDate)) patch.submissionDate = design.submissionDate;
     if (Object.keys(patch).length) {
       await db.set("savedDesigns/" + id, patch, true);
       await bust("designs-v1");
@@ -258,7 +266,7 @@ async function saveDesign(request, env) {
   const status = settings.autoDesigns === false ? "pending" : "visible";
   const created = await db.createIfMissing("savedDesigns", id, { ...design, subjectKey: subjectId, createdBy: user.uid, createdAt: new Date(), status });
   if (created) {
-    await db.increment("subjects/" + subjectId, { name: design.subjectName, code: design.subjectCode, department: design.department }, { designs: 1 });
+    await db.increment("subjects/" + subjectId, { name: design.subjectName, code: design.subjectCode }, { designs: 1 });
   }
   await bust("designs-v1");
   return json({ ok: true, existed: !created, pending: status === "pending", id });

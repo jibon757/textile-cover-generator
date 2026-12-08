@@ -91,3 +91,17 @@ export function subjectKey(cover) {
     .replace(/\s+/g, "-")
     .slice(0, 120);
 }
+
+// Today on this device as "YYYY-MM-DD".
+export function todayISO() {
+  const n = new Date();
+  return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
+}
+// A saved submission date is used only if it is today or later; a past date is dropped.
+export function validDate(iso) {
+  return /^\d{4}-\d{2}-\d{2}$/.test(iso || "") && iso >= todayISO() ? iso : "";
+}
+// The latest usable (today or future) date among several saved ones, or "".
+export function bestDate(list) {
+  return list.map((x) => validDate(x?.submissionDate)).filter(Boolean).sort().pop() || "";
+}

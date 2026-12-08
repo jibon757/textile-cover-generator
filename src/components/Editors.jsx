@@ -1,6 +1,6 @@
 // The forms on the left side. Every change updates the preview instantly.
 import { useRef } from "react";
-import { DEPARTMENTS, LEVELS, TERMS, DEFAULT_COLLEGE, MAX_INDEX_ROWS, newId } from "../data.js";
+import { DEPARTMENTS, LEVELS, TERMS, DEFAULT_COLLEGE, MAX_INDEX_ROWS, newId, validDate, bestDate } from "../data.js";
 import { readImageFile } from "../imageTools.js";
 import CollegePicker from "./CollegePicker.jsx";
 import ImageChooser from "./ImageChooser.jsx";
@@ -163,7 +163,8 @@ export function CoverEditor({ d, set, notify, onPickCollege, imageProps, childre
                 set({
                   ...d,
                   teacher: { name: t.name, designation: t.designation, department: t.department, college: t.college },
-                  submissionDate: t.submissionDate || d.submissionDate,
+                  // The teacher's date if it is today/future, else the latest usable date of this subject; past dates are cleared.
+                  submissionDate: validDate(t.submissionDate) || bestDate(teachers),
                 });
               }}
             >
